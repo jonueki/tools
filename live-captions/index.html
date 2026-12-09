@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Live Captions</title>
+<meta name="description" content="Shows what people say in very large text as they speak. Free, and it runs in your browser.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121c30" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='12' width='56' height='40' rx='10' fill='%230c1a2e'/%3E%3Ctext x='32' y='41' font-family='Arial,sans-serif' font-size='24' font-weight='700' text-anchor='middle' fill='%23ffd84a'%3ECC%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Layout: one-screen caption board. Slim tool bar, transcript fills the middle in very large type, listen and type dock at the bottom. */
+:root{--bg:#f2f5fa;--panel:#ffffff;--ink:#0c1a2e;--muted:#526079;--line:#cdd5e3;--accent:#0a53b5;--on-accent:#ffffff;--warn:#a3271a;
+--font-display:"Archivo","Arial Black",Arial,sans-serif;--font-body:"Atkinson Hyperlegible",Verdana,"Segoe UI",system-ui,sans-serif;--cap:34px;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0a1120;--panel:#121c30;--ink:#f5f7fc;--muted:#9eabc3;--line:#2b3956;--accent:#ffd84a;--on-accent:#1a1500;--warn:#ffb0a6;color-scheme:dark}}
+html{height:100%}
+body{height:100vh;height:100dvh;margin:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%}
+button,textarea{font:inherit;color:inherit;box-sizing:border-box}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.bar{flex:none;display:flex;align-items:center;gap:10px;padding:8px 16px;padding-top:max(8px,env(safe-area-inset-top));padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));background:var(--panel);border-bottom:1px solid var(--line)}
+.name{display:flex;align-items:center;gap:9px;margin:0 auto 0 0;font-family:var(--font-display);font-weight:800;font-size:17px;letter-spacing:.01em;white-space:nowrap}
+.cc{display:inline-grid;place-items:center;width:34px;height:26px;border-radius:7px;background:var(--ink);color:var(--bg);font-size:13px;letter-spacing:.04em}
+.tools{display:flex;gap:6px}
+.tool{height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg);font-weight:700;font-size:15px;white-space:nowrap}
+#copy{min-width:72px}
+#clear{min-width:92px}
+#clear.armed{border-color:var(--warn);color:var(--warn)}
+@media (max-width:480px){.name .word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+
+.stage{position:relative;flex:1 1 auto;min-height:0;display:flex}
+.board{flex:1;min-width:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:18px 16px 24px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));font-size:var(--cap);line-height:1.25}
+.board p{margin:0 0 .5em;max-width:30em;overflow-wrap:anywhere;white-space:pre-wrap}
+.board .live{color:var(--accent)}
+.help{max-width:560px;font-size:clamp(18px,.62em,24px);line-height:1.4;color:var(--muted)}
+.help p{margin:0 0 .5em;white-space:normal}
+.help .lead{color:var(--ink);font-weight:700;font-size:1.25em;text-wrap:balance}
+.help ol{margin:0 0 .7em;padding-left:1.4em}
+.help li{margin:.2em 0}
+.latest{position:absolute;right:16px;bottom:12px;height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--ink);color:var(--bg);font-weight:700;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+
+.dock{flex:none;display:flex;flex-direction:column;gap:10px;padding:12px 16px 14px;padding-bottom:max(14px,env(safe-area-inset-bottom));padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));background:var(--panel);border-top:1px solid var(--line)}
+.listen{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 18px;border:0;border-radius:14px;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:19px}
+.listen.on{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.dot{width:12px;height:12px;border-radius:50%;background:currentColor}
+.listen.on .dot{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.5);opacity:.45}}
+.status{margin:0;font-size:15px;color:var(--muted)}
+.status.warn{color:var(--warn)}
+.compose{display:flex;gap:8px;align-items:flex-end}
+.compose textarea{flex:1;min-width:0;height:52px;min-height:52px;resize:none;padding:12px 14px;border:2px solid var(--line);border-radius:14px;background:var(--bg);font-size:18px;line-height:1.35}
+.compose textarea::placeholder{color:var(--muted);opacity:1}
+.compose textarea:focus{border-color:var(--accent);outline:none}
+.send{flex:none;height:52px;padding:0 16px;border:2px solid var(--ink);border-radius:14px;background:transparent;font-weight:700;font-size:16px;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <h1 class="name"><span class="cc" aria-hidden="true">CC</span><span class="word">Live Captions</span></h1>
+  <div class="tools" role="group" aria-label="Transcript tools">
+    <button class="tool" id="smaller" type="button" aria-label="Smaller text">A&minus;</button>
+    <button class="tool" id="larger" type="button" aria-label="Larger text">A+</button>
+    <button class="tool" id="copy" type="button" disabled>Copy</button>
+    <button class="tool" id="clear" type="button" disabled>Clear</button>
+  </div>
+</header>
+
+<div class="stage">
+  <main class="board" id="board" tabindex="0" aria-label="Captions">
+    <div class="help" id="help">
+      <p class="lead">Spoken words show here in large text.</p>
+      <ol id="helpSteps">
+        <li>Tap the box at the bottom of the screen.</li>
+        <li>Tap the microphone key on your keyboard.</li>
+        <li>Speak. Your words appear here as you talk.</li>
+      </ol>
+      <p id="helpNote">This page saves nothing.</p>
+    </div>
+    <div id="lines"></div>
+    <p class="live" id="partial" hidden></p>
+    <p class="live" id="typing" hidden></p>
+  </main>
+  <button class="latest" id="latest" type="button" hidden>Latest &darr;</button>
+</div>
+
+<footer class="dock">
+  <button class="listen" id="listen" type="button" hidden><span class="dot" aria-hidden="true"></span><span id="listenLabel">Start listening</span></button>
+  <p class="status" id="status" role="status" hidden></p>
+  <form class="compose" id="compose">
+    <label class="sr" for="say">Words to show</label>
+    <textarea id="say" rows="1" placeholder="Type or dictate here" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"></textarea>
+    <button class="send" id="send" type="submit">New line</button>
+  </form>
+</footer>
+
+<script>
+(function(){
+'use strict';
+function $(id){return document.getElementById(id)}
+var board=$('board'),lines=$('lines'),partialEl=$('partial'),typingEl=$('typing'),help=$('help'),
+    helpSteps=$('helpSteps'),helpNote=$('helpNote'),latest=$('latest'),
+    listenBtn=$('listen'),listenLabel=$('listenLabel'),statusEl=$('status'),
+    form=$('compose'),say=$('say'),
+    smaller=$('smaller'),larger=$('larger'),copyBtn=$('copy'),clearBtn=$('clear');
+
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+var UA=navigator.userAgent||'';
+var MOBILE=/Android|iPhone|iPad|iPod/i.test(UA)||(/Macintosh/i.test(UA)&&(navigator.maxTouchPoints||0)>1);
+var LANG=navigator.language||'en-US';
+var NOSPACE=/^(ja|zh|th|lo|km|my)(-|$)/i.test(LANG);
+
+var stick=true,partialText='',cur=null,lastHeard=0,breakNext=false;
+
+/* Scrolling: follow the newest words unless the reader has scrolled back. */
+function toBottom(){board.scrollTop=board.scrollHeight}
+board.addEventListener('scroll',function(){
+  stick=board.scrollHeight-board.scrollTop-board.clientHeight<90;
+  if(stick)latest.hidden=true;
+},{passive:true});
+latest.addEventListener('click',function(){stick=true;latest.hidden=true;toBottom()});
+
+function changed(){
+  var has=lines.childElementCount>0||!!partialText||!!say.value;
+  help.hidden=has;copyBtn.disabled=!has;clearBtn.disabled=!has;
+  if(!has){stick=true;latest.hidden=true}
+  if(stick)toBottom();else latest.hidden=false;
+}
+function addPara(text){
+  var p=document.createElement('p');
+  if(text)p.textContent=text;
+  lines.appendChild(p);
+  return p;
+}
+function showPartial(){partialEl.textContent=partialText;partialEl.hidden=!partialText}
+function setStatus(text,warn){
+  statusEl.textContent=text||'';
+  statusEl.hidden=!text;
+  statusEl.classList.toggle('warn',!!warn);
+}
+
+/* Text size, remembered on this device. */
+var SIZES=[22,28,34,44,56,72,92],SIZE_KEY='liveCaptions.size';
+var sizeIx=(window.innerWidth||390)>=700?3:2;
+try{
+  var saved=parseInt(localStorage.getItem(SIZE_KEY),10);
+  if(saved>=0&&saved<SIZES.length)sizeIx=saved;
+}catch(e){}
+function applySize(save){
+  document.documentElement.style.setProperty('--cap',SIZES[sizeIx]+'px');
+  smaller.disabled=sizeIx===0;
+  larger.disabled=sizeIx===SIZES.length-1;
+  if(save){try{localStorage.setItem(SIZE_KEY,String(sizeIx))}catch(e){}}
+  if(stick)toBottom();
+}
+smaller.addEventListener('click',function(){if(sizeIx>0){sizeIx--;applySize(true)}});
+larger.addEventListener('click',function(){if(sizeIx<SIZES.length-1){sizeIx++;applySize(true)}});
+applySize(false);
+
+/* Keep the layout above the on-screen keyboard. */
+var vv=window.visualViewport;
+function fit(){
+  if(!vv||Math.abs(vv.scale-1)>0.01)return;
+  document.body.style.height=Math.round(vv.height)+'px';
+  if(window.scrollY)window.scrollTo(0,0);
+  if(stick)toBottom();
+}
+if(vv){vv.addEventListener('resize',fit);fit()}
+
+/* Typing box: words show in large text as they are typed or dictated with the keyboard. */
+function grow(){
+  say.style.height='auto';
+  var max=Math.max(52,Math.round((window.innerHeight||600)*0.3));
+  say.style.height=Math.min(Math.max(say.scrollHeight+4,52),max)+'px';
+}
+function showTyping(){typingEl.textContent=say.value;typingEl.hidden=!say.value}
+say.addEventListener('input',function(){showTyping();grow();changed()});
+say.addEventListener('focus',function(){setTimeout(fit,350)});
+function commitTyped(){
+  var t=say.value.replace(/^\s+|\s+$/g,'');
+  if(t){addPara(t);cur=null}
+  say.value='';showTyping();grow();
+  stick=true;changed();
+  try{say.focus()}catch(e){}
+}
+form.addEventListener('submit',function(e){e.preventDefault();commitTyped()});
+say.addEventListener('keydown',function(e){
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();commitTyped()}
+});
+
+/* Copy the transcript. */
+function transcript(){
+  var out=[],ps=lines.children,i;
+  for(i=0;i<ps.length;i++){if(ps[i].textContent)out.push(ps[i].textContent)}
+  if(partialText)out.push(partialText);
+  var typed=say.value.replace(/^\s+|\s+$/g,'');
+  if(typed)out.push(typed);
+  return out.join('\n\n');
+}
+function flash(btn,label,rest){
+  btn.textContent=label;
+  clearTimeout(btn._t);
+  btn._t=setTimeout(function(){btn.textContent=rest},1600);
+}
+function fallbackCopy(text){
+  try{
+    var ta=document.createElement('textarea');
+    ta.value=text;ta.setAttribute('readonly','');
+    ta.style.position='fixed';ta.style.top='0';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    var ok=document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }catch(e){return false}
+}
+copyBtn.addEventListener('click',function(){
+  var text=transcript();
+  if(!text)return;
+  function ok(){flash(copyBtn,'Copied','Copy')}
+  function no(){if(fallbackCopy(text))ok();else flash(copyBtn,'Failed','Copy')}
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(ok,no)}
+    else no();
+  }catch(e){no()}
+});
+
+/* Clear takes two taps so a conversation is not erased by accident. */
+var armed=false,armTimer=0;
+function disarm(){
+  armed=false;clearTimeout(armTimer);
+  clearBtn.textContent='Clear';clearBtn.classList.remove('armed');
+}
+clearBtn.addEventListener('click',function(){
+  if(!armed){
+    armed=true;clearBtn.textContent='Tap again';clearBtn.classList.add('armed');
+    armTimer=setTimeout(disarm,3000);
+    return;
+  }
+  disarm();
+  lines.textContent='';cur=null;breakNext=false;
+  partialText='';showPartial();
+  say.value='';showTyping();grow();
+  changed();
+});
+
+/* Keep the screen on while listening, where the device allows it. */
+var lock=null;
+function keepAwake(){
+  try{
+    if(navigator.wakeLock&&navigator.wakeLock.request){
+      navigator.wakeLock.request('screen').then(function(l){lock=l},function(){});
+    }
+  }catch(e){}
+}
+function releaseAwake(){
+  try{if(lock){var l=lock;lock=null;Promise.resolve(l.release()).catch(function(){})}}catch(e){}
+}
+
+/* Help text for the two ways of using the page. */
+var HELP={
+  type:['Tap the box at the bottom of the screen.','Tap the microphone key on your keyboard.','Speak. Your words appear here as you talk.'],
+  live:['Tap Start listening and allow the microphone.','Keep this device close to the person talking.','Read their words here as they speak.']
+};
+function setHelp(live){
+  var items=live?HELP.live:HELP.type,i,li;
+  helpSteps.textContent='';
+  for(i=0;i<items.length;i++){li=document.createElement('li');li.textContent=items[i];helpSteps.appendChild(li)}
+  helpNote.textContent=live
+    ?'You can also type in the box at the bottom. Your browser’s speech service turns the sound into text. This page saves nothing.'
+    :'This browser cannot listen on its own. For hands-free captions, open this page in Safari on an iPhone, or in Chrome on Android or a computer.';
+}
+
+/* ---- Turning browser speech results into text ---- */
+/* Compare text without case or punctuation, because recognizers revise both. */
+function norm(s){return String(s).toLowerCase().replace(/[.,!?;:'"‘’“”()\[\]…、。-]/g,'').replace(/\s+/g,' ').replace(/^ | $/g,'')}
+function words(s){var n=norm(s);return n?n.split(' '):[]}
+function rawWords(s){var t=String(s).replace(/^\s+|\s+$/g,'');return t?t.split(/\s+/):[]}
+function join(a,b){
+  if(!a)return b;
+  if(NOSPACE||/\s$/.test(a)||/^\s/.test(b))return a+b;
+  return a+' '+b;
+}
+/* Words of t that come after prefix, or null when t does not begin with prefix. */
+function after(t,prefix){
+  if(NOSPACE){
+    var a=norm(t),b=norm(prefix);
+    if(!b||a.indexOf(b)!==0)return null;
+    return String(t).replace(/^\s+/,'').slice(String(prefix).replace(/^\s+|\s+$/g,'').length);
+  }
+  var tw=words(t),pw=words(prefix),i;
+  if(!pw.length||tw.length<pw.length)return null;
+  for(i=0;i<pw.length;i++){if(tw[i]!==pw[i])return null}
+  return rawWords(t).slice(pw.length).join(' ');
+}
+/* Phones often repeat everything said so far in each new result; fold those into one running text. */
+function fold(results){
+  var finals='',interim='',i,r,t,rest;
+  for(i=0;i<results.length;i++){
+    r=results[i];t=(r&&r[0]&&r[0].transcript)||'';
+    if(!t)continue;
+    if(r.isFinal){
+      if(MOBILE&&finals&&after(t,finals)!==null)finals=t;
+      else finals=join(finals,t);
+    }else{
+      if(MOBILE&&finals){rest=after(t,finals);if(rest!==null)t=rest}
+      if(MOBILE&&interim&&after(t,interim)!==null)interim=t;
+      else interim=join(interim,t);
+    }
+  }
+  return {finals:finals,interim:interim};
+}
+/* The part of finals not yet written to the transcript. */
+function tail(finals,consumed){
+  if(!consumed)return finals;
+  if(finals.indexOf(consumed)===0)return finals.slice(consumed.length);
+  if(NOSPACE){
+    if(finals.replace(/^\s+/,'').charAt(0)!==consumed.replace(/^\s+/,'').charAt(0))return finals;
+    return finals.length>consumed.length?finals.slice(consumed.length):'';
+  }
+  var rest=after(finals,consumed);
+  if(rest!==null)return rest;
+  var fw=words(finals),cw=words(consumed);
+  /* Nothing in common: the browser sent a fresh list instead of adding to the old one. */
+  if(fw.length&&cw.length&&fw[0]!==cw[0])return finals;
+  /* Earlier words were revised: keep only the words past what is already written. */
+  var raw=rawWords(finals);
+  return raw.length>cw.length?raw.slice(cw.length).join(' '):'';
+}
+function appendFinal(piece){
+  if(!piece||!/\S/.test(piece))return;
+  if(breakNext||!cur){cur=addPara('');breakNext=false}
+  if(!cur.firstChild){
+    piece=piece.replace(/^\s+/,'');
+    piece=piece.charAt(0).toUpperCase()+piece.slice(1);
+  }else if(!NOSPACE&&!/\s$/.test(cur.textContent)&&!/^\s/.test(piece))piece=' '+piece;
+  cur.appendChild(document.createTextNode(piece));
+  var len=cur.textContent.length;
+  if(len>500||(len>280&&/[.!?。]["')\]]?\s*$/.test(piece)))breakNext=true;
+}
+
+/* ---- Listening: one browser session after another, restarted for as long as the listener wants ---- */
+var want=false,rec=null,active=false,consumed='',sessStart=0,gotResult=false,
+    quickFails=0,netFails=0,everListened=false,restartTimer=0;
+var ERR={
+  blocked:'The microphone is blocked for this site. Allow it in your browser settings, then tap Start listening.',
+  service:'Speech recognition is turned off on this device. On an iPhone or iPad, turn on Dictation in Settings, General, Keyboard. Then tap Start listening.',
+  nomic:'No microphone was found. Connect one, then tap Start listening.',
+  lang:'This browser cannot recognize speech in this device’s language.',
+  offline:'Speech recognition lost its connection. Check the internet, then tap Start listening.',
+  stopped:'Listening stopped. Tap Start listening to continue.',
+  loop:'Listening keeps stopping. Tap Start listening to try again.'
+};
+function setButton(){
+  listenBtn.classList.toggle('on',want);
+  listenLabel.textContent=want?'Stop listening':'Start listening';
+}
+function giveUp(message){
+  want=false;clearTimeout(restartTimer);
+  setButton();setStatus(message,true);releaseAwake();
+}
+function handleResult(e){
+  gotResult=true;everListened=true;netFails=0;quickFails=0;
+  var f=fold(e.results),piece=tail(f.finals,consumed),now=Date.now();
+  if(/\S/.test(piece)||/\S/.test(f.interim)){
+    if(!partialText&&lastHeard&&now-lastHeard>3500)breakNext=true;
+    lastHeard=now;
+  }
+  consumed=f.finals;
+  appendFinal(piece);
+  partialText=f.interim.replace(/^\s+/,'');
+  showPartial();changed();
+}
+function handleError(code){
+  if(code==='no-speech'||code==='aborted')return;
+  if(code==='not-allowed'){giveUp(everListened?ERR.stopped:ERR.blocked);return}
+  if(code==='service-not-allowed'){giveUp(everListened?ERR.stopped:ERR.service);return}
+  if(code==='audio-capture'){giveUp(ERR.nomic);return}
+  if(code==='language-not-supported'){giveUp(ERR.lang);return}
+  if(code==='network'){
+    netFails++;
+    if(netFails>=3)giveUp(ERR.offline);else setStatus('Connection problem. Trying again.',true);
+  }
+}
+function endSession(){
+  active=false;rec=null;
+  /* Some phones never mark words as final; keep whatever was heard. */
+  if(partialText){appendFinal(partialText);partialText='';showPartial()}
+  changed();
+  if(!want)return;
+  var quick=!gotResult&&Date.now()-sessStart<1500;
+  if(quick)quickFails++;else quickFails=0;
+  if(quickFails>=5){giveUp(ERR.loop);return}
+  if(document.hidden){setStatus('Paused while this page is in the background.');return}
+  restartTimer=setTimeout(startSession,quick?700:120);
+}
+function startSession(){
+  if(!SR||!want||active)return;
+  var r;
+  try{r=new SR()}catch(e){giveUp(ERR.stopped);return}
+  r.continuous=true;r.interimResults=true;
+  try{r.maxAlternatives=1;r.lang=LANG}catch(e){}
+  consumed='';gotResult=false;sessStart=Date.now();rec=r;
+  r.onstart=function(){if(rec===r&&want)setStatus('Listening. Keep this device close to the person talking.')};
+  r.onresult=function(e){if(rec===r)handleResult(e)};
+  r.onerror=function(e){if(rec===r)handleError(e&&e.error)};
+  r.onend=function(){if(rec===r)endSession()};
+  try{r.start();active=true}
+  catch(e){
+    rec=null;active=false;quickFails++;
+    if(quickFails>=5)giveUp(ERR.loop);else restartTimer=setTimeout(startSession,700);
+  }
+}
+listenBtn.addEventListener('click',function(){
+  if(want){
+    want=false;clearTimeout(restartTimer);
+    setButton();setStatus('Paused. Tap Start listening to continue.');releaseAwake();
+    if(rec){try{rec.stop()}catch(e){}}
+    return;
+  }
+  want=true;quickFails=0;netFails=0;breakNext=true;
+  setButton();setStatus('Waiting for the microphone.');keepAwake();
+  startSession();
+});
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden||!want)return;
+  keepAwake();
+  if(!active){clearTimeout(restartTimer);startSession()}
+});
+
+if(SR){listenBtn.hidden=false;setHelp(true)}else setHelp(false);
+})();
+</script>
+</body>
+</html>
